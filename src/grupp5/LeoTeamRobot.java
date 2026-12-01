@@ -12,26 +12,33 @@ import java.util.ArrayList;
 /**
  * LeoTeamRobot - lagets Livvakt.
  *
- * Håller sig nära ledaren (PeterTeamRobot), på den sida där hotet finns,
- * och skjuter på motståndaren som är närmast ledaren.
+ * Håller sig nära ledaren (PeterTeamRobot), snett vid sidan av skottlinjen
+ * mot hotet, och skjuter på motståndaren som är närmast ledaren.
  * Har Leo blivit träffad många gånger, eller är ledaren död, slutar han vakta
  * och slåss som en vanlig krigare i stället.
- * Alla vinklar är i grader.
+ * Alla vinklar är i grader (0 = norr).
  */
 public class LeoTeamRobot extends TeamRobot {
 
     private static final String LEADER_NAME = "PeterTeamRobot"; // ingår i ledarens namn i striden
-    private static final double WALL_MARGIN = 60;        // pixlar från väggen
-    private static final double SAFETY_DISTANCE = 40;    // pixlar från skottlinjen
-    private static final int MAX_ENEMY_AGE = 30;         // turer
-    private static final double GUARD_DISTANCE = 120;    // avstånd till ledaren
-    private static final int MAX_HITS_AS_GUARD = 4;      // sedan slutar vi vakta
+    private static final double WALL_MARGIN = 60;          // pixlar från väggen
+    private static final double SAFETY_DISTANCE = 40;      // pixlar från skottlinjen
+    private static final double TANK_RADIUS = 18;          // halva robotens storlek
+    private static final int MAX_ENEMY_AGE = 30;           // turer
+    private static final double GUARD_DISTANCE = 120;      // avstånd till ledaren
+    private static final double GUARD_ANGLE = 45;          // hur långt vid sidan av skottlinjen vi står
+    private static final int MAX_HITS_AS_GUARD = 4;        // sedan slutar vi vakta
+    private static final double GUN_TOLERANCE = 10;        // max kanonfel när vi skjuter
+    private static final double ARRIVED_DISTANCE = 40;     // så nära vaktpunkten räknas som framme
+    private static final double FLIP_CHANCE = 0.05;        // chans att byta riktning varje tur
+    private static final int DODGE_TURNS = 8;              // hur länge vi väjer efter en träff
 
     // ---------- Minne ----------
     private final ArrayList<EnemyInfo> enemies = new ArrayList<>();
     private final ArrayList<TeammateInfo> teammates = new ArrayList<>();
-    private int moveDirection = 1;   // 1 = framåt, -1 = bakåt
+    private int moveDirection = 1;   // 1 = framåt/höger om ledaren, -1 = bakåt/vänster
     private int hitsTaken = 0;       // antal träffar denna runda, se isGuarding()
+    private int dodgeTurnsLeft = 0;  // > 0 betyder att vi väjer just nu
 
     @Override
     public void run() {
@@ -50,14 +57,12 @@ public class LeoTeamRobot extends TeamRobot {
         }
     }
 
-    // ======================================================================
-    //  Händelser - korta, anropar våra egna metoder
-    // ======================================================================
+    // ---------- Händelser ----------
 
     @Override
     public void onScannedRobot(ScannedRobotEvent e) {
         if (isTeammate(e.getName())) {
-            return;   // aldrig ett mål
+            return;
         }
         EnemyInfo enemy = createEnemyInfo(e);
         updateEnemy(enemy);
@@ -75,13 +80,17 @@ public class LeoTeamRobot extends TeamRobot {
 
     @Override
     public void onHitByBullet(HitByBulletEvent e) {
-        hitsTaken++;          // efter MAX_HITS_AS_GUARD träffar slutar vi vakta
+        hitsTaken++;
+        dodgeTurnsLeft = DODGE_TURNS;  // och en stund framåt väjer vi i sidled
         reverseDirection();
     }
 
     @Override
     public void onHitRobot(HitRobotEvent e) {
-        reverseDirection();
+        reverseDirection();            // byt sida om ledaren
+        if (!isTeammate(e.getName())) {
+            dodgeTurnsLeft = DODGE_TURNS;
+        }
     }
 
     @Override
@@ -94,9 +103,7 @@ public class LeoTeamRobot extends TeamRobot {
         removeRobot(e.getName());
     }
 
-    // ======================================================================
-    //  Inställningar
-    // ======================================================================
+    // ---------- Inställningar ----------
 
     private void setUp() {
         setColors(new Color(20, 50, 140), Color.CYAN, Color.WHITE);
@@ -105,9 +112,7 @@ public class LeoTeamRobot extends TeamRobot {
         setAdjustRadarForRobotTurn(true);
     }
 
-    // ======================================================================
-    //  Minne: listorna med motståndare och lagkamrater
-    // ======================================================================
+    // ---------- Minne: listor ----------
 
     private EnemyInfo createEnemyInfo(ScannedRobotEvent e) {
         double angle = Math.toRadians(getHeading() + e.getBearing());
@@ -155,9 +160,18 @@ public class LeoTeamRobot extends TeamRobot {
         }
     }
 
-    // ======================================================================
-    //  Ledaren och målval
-    // ======================================================================
+    /** Motståndarna vi sett nyligen. Gamla uppgifter går inte att lita på. */
+    private ArrayList<EnemyInfo> freshEnemies() {
+        ArrayList<EnemyInfo> fresh = new ArrayList<>();
+        for (EnemyInfo enemy : enemies) {
+            if (!enemy.isOlderThan(getTime(), MAX_ENEMY_AGE)) {
+                fresh.add(enemy);
+            }
+        }
+        return fresh;
+    }
+
+    // ---------- Ledaren och målval ----------
 
     /** Ledaren i listan över lagkamrater, eller null om han är död. */
     private TeammateInfo findLeader() {
@@ -184,10 +198,7 @@ public class LeoTeamRobot extends TeamRobot {
 
     private EnemyInfo closestEnemyTo(double x, double y) {
         EnemyInfo closest = null;
-        for (EnemyInfo enemy : enemies) {
-            if (enemy.isOlderThan(getTime(), MAX_ENEMY_AGE)) {
-                continue;
-            }
+        for (EnemyInfo enemy : freshEnemies()) {
             if (closest == null || enemy.distanceTo(x, y) < closest.distanceTo(x, y)) {
                 closest = enemy;
             }
@@ -198,10 +209,7 @@ public class LeoTeamRobot extends TeamRobot {
     /** Lagets gemensamma regel: motståndaren med lägst energi (vid lika energi: namnet). */
     private EnemyInfo lowestEnergyEnemy() {
         EnemyInfo best = null;
-        for (EnemyInfo enemy : enemies) {
-            if (enemy.isOlderThan(getTime(), MAX_ENEMY_AGE)) {
-                continue;
-            }
+        for (EnemyInfo enemy : freshEnemies()) {
             if (best == null || enemy.getEnergy() < best.getEnergy()
                     || (enemy.getEnergy() == best.getEnergy()
                         && enemy.getName().compareTo(best.getName()) < 0)) {
@@ -211,9 +219,7 @@ public class LeoTeamRobot extends TeamRobot {
         return best;
     }
 
-    // ======================================================================
-    //  Skjutning
-    // ======================================================================
+    // ---------- Skjutning ----------
 
     /** Hårt på nära håll, svagt långt bort. Sparar energi när vi själva har lite kvar. */
     private double choosePower(double distance) {
@@ -226,12 +232,13 @@ public class LeoTeamRobot extends TeamRobot {
         double distance = target.distanceTo(getX(), getY());
         double power = choosePower(distance);
 
+        // Var är målet när kulan kommer fram? Kulans fart är 20 - 3 * styrkan.
         double flightTime = distance / (20 - 3 * power);
         double ticks = (getTime() - target.getLastSeen()) + flightTime;
         double aimX = predictX(target, ticks);
         double aimY = predictY(target, ticks);
 
-        if (getGunHeat() == 0 && Math.abs(getGunTurnRemaining()) < 10
+        if (getGunHeat() == 0 && Math.abs(getGunTurnRemaining()) < GUN_TOLERANCE
                 && !isTeammateInLineOfFire(aimX, aimY)) {
             setFire(power);
         }
@@ -240,12 +247,12 @@ public class LeoTeamRobot extends TeamRobot {
 
     private double predictX(EnemyInfo enemy, double ticks) {
         double x = enemy.getX() + Math.sin(Math.toRadians(enemy.getHeading())) * enemy.getVelocity() * ticks;
-        return Math.max(18, Math.min(getBattleFieldWidth() - 18, x));
+        return clamp(x, TANK_RADIUS, getBattleFieldWidth() - TANK_RADIUS);
     }
 
     private double predictY(EnemyInfo enemy, double ticks) {
         double y = enemy.getY() + Math.cos(Math.toRadians(enemy.getHeading())) * enemy.getVelocity() * ticks;
-        return Math.max(18, Math.min(getBattleFieldHeight() - 18, y));
+        return clamp(y, TANK_RADIUS, getBattleFieldHeight() - TANK_RADIUS);
     }
 
     private boolean isTeammateInLineOfFire(double targetX, double targetY) {
@@ -258,13 +265,14 @@ public class LeoTeamRobot extends TeamRobot {
         return false;
     }
 
-    // ======================================================================
-    //  Rörelse
-    // ======================================================================
+    // ---------- Rörelse ----------
 
     private void move(TeammateInfo leader, EnemyInfo target) {
         if (isNearWall()) {
             turnTowardCenter();
+        } else if (dodgeTurnsLeft > 0 && target != null) {
+            dodgeTurnsLeft--;
+            circleAround(target);
         } else if (isGuarding(leader)) {
             guard(leader, target);
         } else if (target != null) {
@@ -275,16 +283,25 @@ public class LeoTeamRobot extends TeamRobot {
         }
     }
 
-    /** Ställ dig GUARD_DISTANCE från ledaren, mellan honom och hotet. */
+    /**
+     * Ställ dig GUARD_DISTANCE från ledaren, mellan honom och hotet men snett åt sidan,
+     * så att vi inte står i ledarens skottlinje. moveDirection avgör vilken sida.
+     * Finns inget hot kretsar vi runt ledaren.
+     */
     private void guard(TeammateInfo leader, EnemyInfo threat) {
-        double spotX = leader.getX();
-        double spotY = leader.getY();
+        double angle;   // från ledaren mot vaktpunkten
         if (threat != null) {
-            // Vinkeln (radianer) från ledaren till hotet.
-            double angle = Math.atan2(threat.getX() - leader.getX(), threat.getY() - leader.getY());
-            spotX += Math.sin(angle) * GUARD_DISTANCE;
-            spotY += Math.cos(angle) * GUARD_DISTANCE;
+            angle = angleBetween(leader.getX(), leader.getY(), threat.getX(), threat.getY());
+        } else {
+            angle = angleBetween(leader.getX(), leader.getY(), getX(), getY());
         }
+        angle += GUARD_ANGLE * moveDirection;
+
+        double spotX = leader.getX() + Math.sin(Math.toRadians(angle)) * GUARD_DISTANCE;
+        double spotY = leader.getY() + Math.cos(Math.toRadians(angle)) * GUARD_DISTANCE;
+        // Vaktpunkten får inte ligga vid eller utanför väggen.
+        spotX = clamp(spotX, WALL_MARGIN, getBattleFieldWidth() - WALL_MARGIN);
+        spotY = clamp(spotY, WALL_MARGIN, getBattleFieldHeight() - WALL_MARGIN);
         goTo(spotX, spotY);
     }
 
@@ -294,9 +311,9 @@ public class LeoTeamRobot extends TeamRobot {
      */
     private void goTo(double x, double y) {
         double distance = Math.hypot(x - getX(), y - getY());
-        if (distance < 40) {
+        if (distance < ARRIVED_DISTANCE) {
             // Framme: rör dig lite fram och tillbaka så att du inte står helt stilla.
-            setAhead(40 * moveDirection);
+            setAhead(ARRIVED_DISTANCE * moveDirection);
             return;
         }
 
@@ -310,9 +327,9 @@ public class LeoTeamRobot extends TeamRobot {
         setTurnRight(turn);
     }
 
-    /** Om vi inte vaktar: kör i sidled runt målet som en vanlig krigare. */
+    /** Kör i sidled runt målet som en vanlig krigare. */
     private void circleAround(EnemyInfo target) {
-        if (Math.random() < 0.05) {
+        if (Math.random() < FLIP_CHANCE) {
             reverseDirection();
         }
         double heading = angleTo(target.getX(), target.getY()) + 90;
@@ -336,13 +353,20 @@ public class LeoTeamRobot extends TeamRobot {
         moveDirection = -moveDirection;
     }
 
-    // ======================================================================
-    //  Hjälpmetoder
-    // ======================================================================
+    // ---------- Hjälpmetoder ----------
 
     /** Vinkeln (grader, 0 = norr) från vår robot till en punkt. */
     private double angleTo(double x, double y) {
-        return Math.toDegrees(Math.atan2(x - getX(), y - getY()));
+        return angleBetween(getX(), getY(), x, y);
+    }
+
+    /** Vinkeln (grader, 0 = norr) från punkt 1 till punkt 2. */
+    private double angleBetween(double fromX, double fromY, double toX, double toY) {
+        return Math.toDegrees(Math.atan2(toX - fromX, toY - fromY));
+    }
+
+    private double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private void shareWithTeam(Serializable message) {
