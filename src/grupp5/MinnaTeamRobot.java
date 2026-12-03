@@ -180,9 +180,18 @@ public class MinnaTeamRobot extends TeamRobot {
         return best;
     }
 
-    /** Tanken skjuter hårt: full styrka ända ut till 300 pixlar. Sparar energi när den är låg. */
+    /** Anpassar skottstyrkan efter avstånd och energi. */
     private double choosePower(double distance) {
         double power = Math.min(3.0, 900 / distance);
+
+        if (getEnergy() < 30) {
+            power = Math.min(power, 1.5);
+        }
+
+        if (getEnergy() < 15) {
+            power = Math.min(power, 0.5);
+        }
+
         power = Math.min(power, getEnergy() / 10);
         return Math.max(0.1, power);
     }
@@ -250,7 +259,7 @@ public class MinnaTeamRobot extends TeamRobot {
 
     /** Kör i sidled runt målet och håll avståndet från preferredDistance(). */
     private void circleAround(EnemyInfo target) {
-        if (Math.random() < 0.05) {
+        if (Math.random() < 0.08) {
             reverseDirection();
         }
 
@@ -267,11 +276,16 @@ public class MinnaTeamRobot extends TeamRobot {
         setAhead(120 * moveDirection);
     }
 
-    /** Minnet påverkar beteendet: har vi missat många skott går vi närmare. */
+    /** Anpassar avståndet efter energi och missade skott. */
     private double preferredDistance() {
+        if (getEnergy() < 30) {
+            return 300;
+        }
+
         if (missedShots >= 5) {
             return 150;
         }
+
         return 200;
     }
 
