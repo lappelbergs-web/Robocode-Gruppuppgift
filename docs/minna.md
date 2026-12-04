@@ -10,8 +10,9 @@ Har radar och delar allt den ser med laget.
 - **Radar:** snurrar hela tiden för att se alla fiender.
 - **Målval:** fienden med lägst energi (samma mål som Peter och Jon).
 - **Sikte:** räknar ut var målet kommer att vara när kulan når fram och siktar dit.
-- **Skottstyrka:** full styrka (3) ända ut till 300 pixlar, sedan svagare. Sparar energi när den har lite kvar.
-- **Rörelse:** cirklar runt målet och försöker hålla cirka **200 pixlar** avstånd. Är den för långt bort svänger den in, är den för nära svänger den ut.
+- **Skottstyrka:** full styrka (3) ända ut till 300 pixlar, sedan svagare. När energin är under 30 skjuter den högst 1,5, och under 15 högst 0,5, för att spara energi.
+- **Rörelse:** cirklar runt målet och försöker hålla cirka **200 pixlar** avstånd. Är den för långt bort svänger den in, är den för nära svänger den ut. Byter riktning slumpmässigt (8 % chans varje tur).
+- **Låg energi:** under 30 i energi drar den sig undan till 300 pixlar för att överleva längre.
 - **Minne:** räknar missade skott (`missedShots`, via `onBulletMissed`). Efter 5 missar går den närmare, till 150 pixlar, för att träffa bättre.
 - **Ramning:** krockar den med en motståndare (`onHitRobot`) kör den rakt mot målet i 20 turer. Krockar den med en lagkamrat backar den undan.
 - **Väggar:** `isNearWall()` känner av när den är närmare än 60 pixlar från en vägg, och `turnTowardCenter()` svänger in mot mitten. `onHitWall` byter riktning och avbryter en ramning.
