@@ -38,3 +38,4 @@ Har radar och delar allt den ser med laget.
 | Test mot Walls| Roboten skulle kunna följa och träffa en rörlig motståndare.| Vann 9 av 10 rundor och fick 1611 poäng.|
 | Test mot Tracker| Roboten skulle kunna hantera en förföljande motståndare.| Vann 10 av 10 rundor och fick 1805 poäng.|
 | Test mot Crazy| Roboten skulle kunna hantera oförutsägbara rörelser.| Vann 10 av 10 rundor och fick 1556 poäng.|
+| Lagtest med Group5Team| Robotarna skulle samarbeta och besegra motståndarna.| Laget vann 10 av 10 rundor och fick 12653 poäng (68% av totalpoängen).|
