@@ -21,11 +21,17 @@ Har radar och delar allt den ser med laget.
 - Skjuter aldrig när en lagkamrat står inom 40 pixlar från skottlinjen.
 
 ## Kända svagheter och förbättringsidéer
-- *(Fyll i efter testkörningar.)*
+- Roboten riskerar att förbruka mycket energi vid närstrid.
+- Rörelsemönstret kan göras mer oförutsägbart.
+- Vid låg energi behöver roboten prioritera överlevnad.
+- Ytterligare tester behövs för att hitta en bra balans mellan offensiv och defensiv.
 
 ## Ändringar och tester
 | Ändring | Vad vi trodde skulle hända | Vad som hände |
 |---|---|---|
-| | | |
-| | | |
-| | | |
+| Anpassat avstånd vid energi under 30| Ökad chans att överleva längre.| Behöver testas separat.|
+| Minskad skottstyrka vid energi under 30| Lägre energiförbrukning.| Skottstyrkan begränsas till 1,5.|
+| Ökat riktningsbyte från 5% till 8%| Mer oförutsägbara rörelser.| Sannolikheten för riktingsbyte ökade.|
+| Minskad skottstyrka vid energi under 15| Spara energi och prioritera överlevnad.| Skottstyrkan begränsas till 0,5.|
+| Test mot SpinBot| Roboten skulle prestera bra i strid.| Vann 6 av 10 rundor och fick 1179 poäng (60%).|
+| Utvärdering av samtliga ändringar| Bättre balans mellan offensiv och defensiv.| Vann totalt mot SpinBot. Fler tester behövs.|
