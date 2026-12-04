@@ -35,3 +35,6 @@ Har radar och delar allt den ser med laget.
 | Minskad skottstyrka vid energi under 15| Spara energi och prioritera överlevnad.| Skottstyrkan begränsas till 0,5.|
 | Test mot SpinBot| Roboten skulle prestera bra i strid.| Vann 6 av 10 rundor och fick 1179 poäng (60%).|
 | Utvärdering av samtliga ändringar| Bättre balans mellan offensiv och defensiv.| Vann totalt mot SpinBot. Fler tester behövs.|
+| Test mot Walls| Roboten skulle kunna följa och träffa en rörlig motståndare.| Vann 9 av 10 rundor och fick 1611 poäng.|
+| Test mot Tracker| Roboten skulle kunna hantera en förföljande motståndare.| Vann 10 av 10 rundor och fick 1805 poäng.|
+| Test mot Crazy| Roboten skulle kunna hantera oförutsägbara rörelser.| Vann 10 av 10 rundor och fick 1556 poäng.|
