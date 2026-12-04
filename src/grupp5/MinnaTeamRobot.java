@@ -3,7 +3,7 @@ package grupp5;
 import robocode.*;
 import robocode.util.Utils;
 
-import java.awt.Color;
+import java.awt.*;
 import java.awt.geom.Line2D;
 import java.io.IOException;
 import java.io.Serializable;
