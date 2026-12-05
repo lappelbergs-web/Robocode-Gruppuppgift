@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/Robocode-Gruppuppgift.iml" filepath="$PROJECT_DIR$/Robocode-Gruppuppgift.iml" />
+      <module fileurl="file://$PROJECT_DIR$/MinRobot.iml" filepath="$PROJECT_DIR$/MinRobot.iml" />
     </modules>
   </component>
 </project>
