@@ -10,13 +10,13 @@ meddelanden till varandra under striden.
 |---|---|---|---|---|---|
 | `PeterTeamRobot` | Peter | **Ledare** | Ja | 200 | Grå/röd |
 | `MinnaTeamRobot` | Minna | **Tank** | Ja | 100 | Lila/rosa |
-| `JonTeamRobot` | Jon | **Prickskytt** | Ja | 100 | Grön |
+| `JonTeamRobot` | Jon | **Jägare** | Ja | 100 | Grön |
 | `LeoTeamRobot` | Leo | **Livvakt** | Ja | 100 | Blå |
 
 - **Ledare (Peter):** står först i laget och får därför 200 i energi. Spanar och cirklar runt målet på medelavstånd.
-- **Tank (Minna):** slåss på nära håll (cirka 200 pixlar) med hårda skott och ramar motståndare den krockar med. Drar sig undan och skjuter svagare när energin börjar ta slut.
-- **Prickskytt (Jon):** håller sig långt bort (cirka 400 pixlar), skjuter snabba kulor bara när kanonen pekar exakt rätt och byter riktning ofta så att den är svår att träffa.
-- **Livvakt (Leo):** håller sig nära ledaren, snett mellan honom och hotet (så att han inte står i ledarens skottlinje), och skjuter på den fiende som är närmast ledaren. Blir en vanlig krigare om ledaren dör.
+- **Tank (Minna):** slåss på nära håll (cirka 200 pixlar) med hårda skott.
+- **Jägare (Jon):** jagar lagets gemensamma mål på cirka 300 pixlars avstånd, skjuter bara när kanonen pekar exakt rätt och byter riktning ofta (och direkt när fienden skjuter) så att den är svår att träffa.
+- **Livvakt (Leo):** håller sig nära ledaren, på den sida där hotet finns, och skjuter på den fiende som är närmast ledaren. Blir en vanlig krigare om ledaren dör.
 
 Mer om varje robot: [Peter](docs/peter.md) · [Minna](docs/minna.md) · [Jon](docs/jon.md) · [Leo](docs/leo.md)
 
@@ -31,7 +31,7 @@ Alla robotar ärver från `TeamRobot` och skickar två sorters meddelanden till 
 
 Det används till tre saker:
 
-1. **Gemensamt mål ("focus fire"):** Ledaren, Tanken och Prickskytten skjuter alla på fienden med lägst energi, så att laget slår ut en motståndare i taget.
+1. **Gemensamt mål ("focus fire"):** Ledaren, Tanken och Jägaren skjuter alla på fienden med lägst energi, så att laget slår ut en motståndare i taget.
 2. **Inga skott på lagkamrater ("friendly fire"):** en robot siktar aldrig på en lagkamrat (`isTeammate`) och håller elden om en lagkamrat står inom 40 pixlar från skottlinjen.
 3. **Förutsägelse:** robotarna siktar dit fienden kommer att vara när kulan når fram, inte dit den är nu.
 

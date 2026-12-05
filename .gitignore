@@ -28,3 +28,6 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Local notes (do not push) ###
+docs/code-reference.md
