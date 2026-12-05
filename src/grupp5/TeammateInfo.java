@@ -2,12 +2,6 @@ package grupp5;
 
 import java.io.Serializable;
 
-/**
- * En lagkamrats position.
- *
- * Varje robot skickar ett TeammateInfo om sig själv till laget varje tur,
- * så att de andra vet var den står och inte skjuter på den.
- */
 public class TeammateInfo implements Serializable {
 
     private final String name;

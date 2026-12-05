@@ -9,26 +9,20 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
 
-/**
- * JonTeamRobot - lagets Prickskytt.
- *
- * Håller sig långt bort, skjuter bara när kanonen pekar nästan exakt rätt
- * och byter riktning ofta. Blir den träffad byter den riktning ännu oftare.
- * Alla vinklar är i grader.
- */
 public class JonTeamRobot extends TeamRobot {
 
-    private static final double WALL_MARGIN = 60;        // pixlar från väggen
-    private static final double SAFETY_DISTANCE = 40;    // pixlar från skottlinjen
-    private static final int MAX_ENEMY_AGE = 30;         // turer
-    private static final double PREFERRED_DISTANCE = 400;
-    private static final double AIM_TOLERANCE = 3;       // grader: strängare än de andra robotarna
+    private static final double BASE_WALL_MARGIN = 60;
+    private static final double SAFETY_DISTANCE = 40;
+    private static final int MAX_ENEMY_AGE = 30;
+    private static final double PREFERRED_DISTANCE = 300;
+    private static final double AIM_TOLERANCE = 3;
+    private static final double ROBOT_HALF_SIZE = 18;
 
-    // ---------- Minne ----------
     private final ArrayList<EnemyInfo> enemies = new ArrayList<>();
     private final ArrayList<TeammateInfo> teammates = new ArrayList<>();
-    private int moveDirection = 1;   // 1 = framåt, -1 = bakåt
-    private int hitsTaken = 0;       // antal träffar denna runda, se dodgeChance()
+    private int moveDirection = 1;
+    private int hitsTaken = 0;
+    private int wallsHit = 0;
 
     @Override
     public void run() {
@@ -46,16 +40,15 @@ public class JonTeamRobot extends TeamRobot {
         }
     }
 
-    // ======================================================================
-    //  Händelser - korta, anropar våra egna metoder
-    // ======================================================================
-
     @Override
     public void onScannedRobot(ScannedRobotEvent e) {
         if (isTeammate(e.getName())) {
-            return;   // aldrig ett mål
+            return;
         }
         EnemyInfo enemy = createEnemyInfo(e);
+        if (hasEnemyFired(enemy)) {
+            reverseDirection();
+        }
         updateEnemy(enemy);
         shareWithTeam(enemy);
     }
@@ -71,18 +64,22 @@ public class JonTeamRobot extends TeamRobot {
 
     @Override
     public void onHitByBullet(HitByBulletEvent e) {
-        hitsTaken++;          // påverkar hur ofta vi byter riktning, se dodgeChance()
+        hitsTaken++;
         reverseDirection();
     }
 
     @Override
     public void onHitRobot(HitRobotEvent e) {
-        reverseDirection();   // prickskytten vill aldrig vara nära: backa undan
+        reverseDirection();
+        if (!isTeammate(e.getName())) {
+            fireAtRammer(e);
+        }
     }
 
     @Override
     public void onHitWall(HitWallEvent e) {
-        reverseDirection();
+        wallsHit++;
+        turnTowardCenter();
     }
 
     @Override
@@ -90,20 +87,12 @@ public class JonTeamRobot extends TeamRobot {
         removeRobot(e.getName());
     }
 
-    // ======================================================================
-    //  Inställningar
-    // ======================================================================
-
     private void setUp() {
         setColors(new Color(30, 100, 40), Color.GREEN, Color.YELLOW);
         setAdjustGunForRobotTurn(true);
         setAdjustRadarForGunTurn(true);
         setAdjustRadarForRobotTurn(true);
     }
-
-    // ======================================================================
-    //  Minne: listorna med motståndare och lagkamrater
-    // ======================================================================
 
     private EnemyInfo createEnemyInfo(ScannedRobotEvent e) {
         double angle = Math.toRadians(getHeading() + e.getBearing());
@@ -113,21 +102,36 @@ public class JonTeamRobot extends TeamRobot {
                 e.getVelocity(), e.getEnergy(), getTime());
     }
 
-    private void updateEnemy(EnemyInfo enemy) {
-        for (int i = 0; i < enemies.size(); i++) {
-            if (enemies.get(i).getName().equals(enemy.getName())) {
-                if (enemy.getLastSeen() > enemies.get(i).getLastSeen()) {
-                    enemies.set(i, enemy);
-                }
-                return;
+    private EnemyInfo findEnemy(String name) {
+        for (EnemyInfo enemy : enemies) {
+            if (enemy.getName().equals(name)) {
+                return enemy;
             }
         }
-        enemies.add(enemy);
+        return null;
+    }
+
+    private void updateEnemy(EnemyInfo enemy) {
+        EnemyInfo old = findEnemy(enemy.getName());
+        if (old == null) {
+            enemies.add(enemy);
+        } else if (enemy.getLastSeen() > old.getLastSeen()) {
+            enemies.set(enemies.indexOf(old), enemy);
+        }
+    }
+
+    private boolean hasEnemyFired(EnemyInfo fresh) {
+        EnemyInfo old = findEnemy(fresh.getName());
+        if (old == null) {
+            return false;
+        }
+        double energyDrop = old.getEnergy() - fresh.getEnergy();
+        return energyDrop >= 0.1 && energyDrop <= 3.0;
     }
 
     private void updateTeammate(TeammateInfo teammate) {
         if (teammate.getName().equals(getName())) {
-            return;   // vår egen position: då skulle vi aldrig våga skjuta
+            return;
         }
         for (int i = 0; i < teammates.size(); i++) {
             if (teammates.get(i).getName().equals(teammate.getName())) {
@@ -151,11 +155,6 @@ public class JonTeamRobot extends TeamRobot {
         }
     }
 
-    // ======================================================================
-    //  Målval och skjutning
-    // ======================================================================
-
-    /** Lagets gemensamma regel: motståndaren med lägst energi (vid lika energi: namnet). */
     private EnemyInfo chooseTarget() {
         EnemyInfo best = null;
         for (EnemyInfo enemy : enemies) {
@@ -171,44 +170,60 @@ public class JonTeamRobot extends TeamRobot {
         return best;
     }
 
-    /**
-     * Styrka 2 på långt håll: svagare kulor går snabbare och hinner fram innan
-     * målet flyttat sig. Styrka 3 om någon kommer nära. Sparar energi när den är låg.
-     */
     private double choosePower(double distance) {
-        double power = 2.0;
-        if (distance < 200) {
-            power = 3.0;
+        double power;
+        if (getEnergy() < 15) {
+            power = 1;
+        } else if (distance < 150) {
+            power = 3;
+        } else if (distance < 400) {
+            power = 2;
+        } else {
+            power = 1;
         }
-        power = Math.min(power, getEnergy() / 10);
-        return Math.max(0.1, power);
+        return Math.min(power, getEnergy() / 10);
     }
 
     private void aimAndFire(EnemyInfo target) {
+        if (isTeammate(target.getName())) {
+            return;
+        }
+
         double distance = target.distanceTo(getX(), getY());
         double power = choosePower(distance);
 
-        double flightTime = distance / (20 - 3 * power);
+        double flightTime = distance / Rules.getBulletSpeed(power);
         double ticks = (getTime() - target.getLastSeen()) + flightTime;
         double aimX = predictX(target, ticks);
         double aimY = predictY(target, ticks);
 
-        // Prickskytten skjuter bara när kanonen pekar nästan exakt rätt.
-        if (getGunHeat() == 0 && Math.abs(getGunTurnRemaining()) < AIM_TOLERANCE
+        double gunTurn = Utils.normalRelativeAngleDegrees(angleTo(aimX, aimY) - getGunHeading());
+        setTurnGunRight(gunTurn);
+
+        if (power >= Rules.MIN_BULLET_POWER && getGunHeat() == 0
+                && Math.abs(gunTurn) < AIM_TOLERANCE
                 && !isTeammateInLineOfFire(aimX, aimY)) {
             setFire(power);
         }
-        setTurnGunRight(Utils.normalRelativeAngleDegrees(angleTo(aimX, aimY) - getGunHeading()));
+    }
+
+    private void fireAtRammer(HitRobotEvent e) {
+        double gunTurn = Utils.normalRelativeAngleDegrees(
+                getHeading() + e.getBearing() - getGunHeading());
+        setTurnGunRight(gunTurn);
+        if (Math.abs(gunTurn) < 20 && getEnergy() > 15) {
+            setFire(3);
+        }
     }
 
     private double predictX(EnemyInfo enemy, double ticks) {
         double x = enemy.getX() + Math.sin(Math.toRadians(enemy.getHeading())) * enemy.getVelocity() * ticks;
-        return Math.max(18, Math.min(getBattleFieldWidth() - 18, x));
+        return Math.max(ROBOT_HALF_SIZE, Math.min(getBattleFieldWidth() - ROBOT_HALF_SIZE, x));
     }
 
     private double predictY(EnemyInfo enemy, double ticks) {
         double y = enemy.getY() + Math.cos(Math.toRadians(enemy.getHeading())) * enemy.getVelocity() * ticks;
-        return Math.max(18, Math.min(getBattleFieldHeight() - 18, y));
+        return Math.max(ROBOT_HALF_SIZE, Math.min(getBattleFieldHeight() - ROBOT_HALF_SIZE, y));
     }
 
     private boolean isTeammateInLineOfFire(double targetX, double targetY) {
@@ -221,22 +236,17 @@ public class JonTeamRobot extends TeamRobot {
         return false;
     }
 
-    // ======================================================================
-    //  Rörelse
-    // ======================================================================
-
     private void move(EnemyInfo target) {
         if (isNearWall()) {
             turnTowardCenter();
         } else if (target != null) {
             circleAround(target);
         } else {
-            setTurnRight(20);
-            setAhead(50);
+            setTurnRight(30);
+            setAhead(100 * moveDirection);
         }
     }
 
-    /** Kör i sidled runt målet på långt avstånd och byt riktning ofta. */
     private void circleAround(EnemyInfo target) {
         if (Math.random() < dodgeChance()) {
             reverseDirection();
@@ -245,9 +255,9 @@ public class JonTeamRobot extends TeamRobot {
         double distance = target.distanceTo(getX(), getY());
         double closeIn = 0;
         if (distance > PREFERRED_DISTANCE + 50) {
-            closeIn = 30;    // för långt bort: närma dig
+            closeIn = 30;
         } else if (distance < PREFERRED_DISTANCE - 50) {
-            closeIn = -30;   // för nära: dra dig undan
+            closeIn = -30;
         }
 
         double heading = angleTo(target.getX(), target.getY()) + 90 - closeIn * moveDirection;
@@ -255,10 +265,6 @@ public class JonTeamRobot extends TeamRobot {
         setAhead(120 * moveDirection);
     }
 
-    /**
-     * Chansen att byta riktning varje tur. Minnet påverkar beteendet:
-     * har vi blivit träffade två gånger eller mer byter vi riktning dubbelt så ofta.
-     */
     private double dodgeChance() {
         if (hitsTaken >= 2) {
             return 0.20;
@@ -266,9 +272,14 @@ public class JonTeamRobot extends TeamRobot {
         return 0.10;
     }
 
+    private double getWallMargin() {
+        return BASE_WALL_MARGIN + 10 * Math.min(wallsHit, 4);
+    }
+
     private boolean isNearWall() {
-        return getX() < WALL_MARGIN || getX() > getBattleFieldWidth() - WALL_MARGIN
-                || getY() < WALL_MARGIN || getY() > getBattleFieldHeight() - WALL_MARGIN;
+        double margin = getWallMargin();
+        return getX() < margin || getX() > getBattleFieldWidth() - margin
+                || getY() < margin || getY() > getBattleFieldHeight() - margin;
     }
 
     private void turnTowardCenter() {
@@ -282,11 +293,6 @@ public class JonTeamRobot extends TeamRobot {
         moveDirection = -moveDirection;
     }
 
-    // ======================================================================
-    //  Hjälpmetoder
-    // ======================================================================
-
-    /** Vinkeln (grader, 0 = norr) från vår robot till en punkt. */
     private double angleTo(double x, double y) {
         return Math.toDegrees(Math.atan2(x - getX(), y - getY()));
     }
@@ -295,7 +301,7 @@ public class JonTeamRobot extends TeamRobot {
         try {
             broadcastMessage(message);
         } catch (IOException ex) {
-            out.println("Kunde inte skicka meddelande: " + ex.getMessage());
+            out.println("Could not send message: " + ex.getMessage());
         }
     }
 }
