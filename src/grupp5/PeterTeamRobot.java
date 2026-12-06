@@ -21,6 +21,8 @@ public class PeterTeamRobot extends TeamRobot {
     private static final double WALL_MARGIN = 60;        // pixlar från väggen
     private static final double SAFETY_DISTANCE = 40;    // pixlar från skottlinjen
     private static final int MAX_ENEMY_AGE = 30;         // turer
+    private static final int MAX_AIM_AGE = 10;           // turer: äldre information skjuter vi inte på
+    private static final double ROBOT_HALF_SIZE = 18;    // pixlar, halva robotens bredd
 
     // ---------- Minne ----------
     private final ArrayList<EnemyInfo> enemies = new ArrayList<>();
@@ -32,7 +34,10 @@ public class PeterTeamRobot extends TeamRobot {
     public void run() {
         setUp();
         while (true) {
-            setTurnRadarRight(Double.POSITIVE_INFINITY);
+            // Snurra radarn, utom när den är låst på sista motståndaren (se lockRadarOn).
+            if (!isLastEnemyLeft() || getRadarTurnRemaining() == 0) {
+                setTurnRadarRight(Double.POSITIVE_INFINITY);
+            }
             shareWithTeam(new TeammateInfo(getName(), getX(), getY()));
 
             EnemyInfo target = chooseTarget();
@@ -54,8 +59,14 @@ public class PeterTeamRobot extends TeamRobot {
             return;   // aldrig ett mål
         }
         EnemyInfo enemy = createEnemyInfo(e);
+        if (hasEnemyFired(enemy)) {
+            reverseDirection();   // målet har just skjutit: byt riktning så att kulan missar
+        }
         updateEnemy(enemy);
         shareWithTeam(enemy);
+        if (isLastEnemyLeft()) {
+            lockRadarOn(e);
+        }
     }
 
     @Override
@@ -115,6 +126,30 @@ public class PeterTeamRobot extends TeamRobot {
     }
 
     /** Lägg till motståndaren, eller ersätt den gamla informationen om den nya är nyare. */
+    /** Motståndaren med det namnet i listan, eller null om vi inte känner till den. */
+    private EnemyInfo findEnemy(String name) {
+        for (EnemyInfo enemy : enemies) {
+            if (enemy.getName().equals(name)) {
+                return enemy;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Har motståndaren just skjutit? Ett skott kostar skytten 0,1–3 i energi,
+     * så om energin har sjunkit så mycket sedan förra gången har den troligen skjutit.
+     * (Energin kan också sjunka av andra orsaker, till exempel när den själv blir träffad.)
+     */
+    private boolean hasEnemyFired(EnemyInfo fresh) {
+        EnemyInfo old = findEnemy(fresh.getName());
+        if (old == null) {
+            return false;
+        }
+        double energyDrop = old.getEnergy() - fresh.getEnergy();
+        return energyDrop >= 0.1 && energyDrop <= 3.0;
+    }
+
     private void updateEnemy(EnemyInfo enemy) {
         for (int i = 0; i < enemies.size(); i++) {
             if (enemies.get(i).getName().equals(enemy.getName())) {
@@ -194,12 +229,23 @@ public class PeterTeamRobot extends TeamRobot {
         double aimX = predictX(target, ticks);
         double aimY = predictY(target, ticks);
 
-        // Skjut när kanonen är sval, pekar nästan rätt och ingen lagkamrat är i vägen.
-        if (getGunHeat() == 0 && Math.abs(getGunTurnRemaining()) < 10
+        // Skjut bara när kanonen är sval, informationen är färsk, kanonen pekar rätt
+        // och ingen lagkamrat är i vägen.
+        boolean freshEnough = !target.isOlderThan(getTime(), MAX_AIM_AGE);
+        if (getGunHeat() == 0 && freshEnough && isGunAimed(distance)
                 && !isTeammateInLineOfFire(aimX, aimY)) {
             setFire(power);
         }
         setTurnGunRight(Utils.normalRelativeAngleDegrees(angleTo(aimX, aimY) - getGunHeading()));
+    }
+
+    /**
+     * Pekar kanonen så rätt att kulan träffar? Tillåtet fel är vinkeln till robotens kant
+     * på det här avståndet: cirka 20 grader på 50 pixlar, men bara 3 grader på 400 pixlar.
+     */
+    private boolean isGunAimed(double distance) {
+        double tolerance = Math.toDegrees(Math.atan(ROBOT_HALF_SIZE / distance));
+        return Math.abs(getGunTurnRemaining()) < tolerance;
     }
 
     /** Var är målet i x-led om 'ticks' turer, om det fortsätter rakt fram? */
@@ -288,6 +334,23 @@ public class PeterTeamRobot extends TeamRobot {
     // ======================================================================
     //  Hjälpmetoder
     // ======================================================================
+
+    /**
+     * Finns bara en motståndare kvar? getOthers() räknar alla andra robotar som lever,
+     * även lagkamraterna, så vi drar bort dem.
+     */
+    private boolean isLastEnemyLeft() {
+        return getOthers() - teammates.size() == 1;
+    }
+
+    /**
+     * Lås radarn på motståndaren: vrid den mot målet och lite förbi (gånger 2),
+     * så att den sveper över målet igen nästa tur och vi får ny information varje tur.
+     */
+    private void lockRadarOn(ScannedRobotEvent e) {
+        double angleToEnemy = getHeading() + e.getBearing();
+        setTurnRadarRight(Utils.normalRelativeAngleDegrees(angleToEnemy - getRadarHeading()) * 2);
+    }
 
     /** Vinkeln (grader, 0 = norr) från vår robot till en punkt. */
     private double angleTo(double x, double y) {
